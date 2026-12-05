@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotoUploader</title>
+<style>
+  :root {
+    --bg: #0f1117; --card: #171a23; --card2: #232736; --line: #2a2f40; --select: #2b3145;
+    --text: #e6e8ee; --muted: #8b93a7;
+    --orange: #f59e0b; --green: #22c55e; --red: #ef4444; --blue: #3b82f6;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.4 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .row { display: flex; align-items: center; }
+  .muted { color: var(--muted); }
+  .small { font-size: 11px; }
+  .label { font-size: 11px; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+
+  button { font: inherit; }
+  .btn { border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; color: var(--text);
+    background: var(--card2); font-weight: 500; white-space: nowrap; }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--blue); color: #fff; font-weight: 600; }
+  .btn.green { background: var(--green); color: #fff; font-weight: 700; }
+  .btn.red { background: var(--red); color: #fff; font-weight: 700; }
+
+  input[type=text], input[list] { width: 100%; background: var(--card2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; outline: none; }
+  input:focus { border-color: var(--blue); }
+  input:disabled { background: var(--card); color: var(--muted); }
+
+  #account { padding: 9px 12px; justify-content: space-between; gap: 8px; }
+  #account .who { font-weight: 600; word-break: break-all; }
+  #account .actions { display: flex; gap: 6px; }
+
+  #status { padding: 10px 12px 12px; }
+  #status .top { justify-content: space-between; }
+  #dot { font-size: 14px; margin-right: 6px; color: var(--muted); }
+  #statusTitle { font-size: 15px; font-weight: 700; }
+  #percent { font-size: 26px; font-weight: 700; color: var(--muted); }
+  #statusSub { margin-top: 2px; }
+  #current { margin-top: 6px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 6px; background: var(--card2); border-radius: 3px; overflow: hidden; margin-top: 9px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .15s; }
+
+  #notice { display: none; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); }
+  #notice.error { display: block; border-color: var(--red); color: #fecaca; background: rgba(239,68,68,.08); }
+  #notice.info { display: block; border-color: var(--blue); color: #bfdbfe; background: rgba(59,130,246,.08); }
+
+  .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .counter { text-align: center; padding: 6px 4px; }
+  .counter b { display: block; font-size: 18px; }
+  .counter span { color: var(--muted); font-size: 11px; }
+
+  #drop { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; text-align: center;
+    color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  #drop.over { border-color: var(--blue); background: rgba(59,130,246,.08); color: var(--text); }
+
+  .list { max-height: 205px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { position: sticky; top: 0; background: var(--card2); color: var(--muted); font-size: 11px;
+    text-align: left; padding: 5px 10px; font-weight: 600; }
+  td { padding: 5px 10px; border-top: 1px solid transparent; }
+  th:last-child, td:last-child { text-align: right; width: 80px; }
+  td:first-child { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr.working td { color: var(--orange); } tr.done td { color: var(--green); }
+  tr.error td { color: var(--red); } tr.queued td { color: var(--muted); }
+  .empty { padding: 18px; text-align: center; color: var(--muted); }
+
+  .settings { padding: 10px 12px; display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+  .settings .span { grid-column: 2 / 4; }
+  .check { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+
+  .buttons { display: flex; gap: 8px; }
+  .buttons .main { flex: 1; padding: 10px; font-size: 14px; }
+  #foot { text-align: center; padding-bottom: 8px; }
+  #foot a { color: var(--muted); cursor: pointer; text-decoration: underline; }
+  #setup { display: none; padding: 10px 12px; gap: 8px; flex-direction: column; }
+  #setup.show { display: flex; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card row" id="account">
+    <div>
+      <div class="label">Google account</div>
+      <div class="who" id="who">Not signed in</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="refreshBtn" hidden>Refresh sign-in</button>
+      <button class="btn primary" id="signBtn">Sign in</button>
+    </div>
+  </div>
+
+  <div class="card" id="status">
+    <div class="row top">
+      <div class="row"><span id="dot">●</span><span id="statusTitle">Sign in required</span></div>
+      <div id="percent">—</div>
+    </div>
+    <div class="small muted" id="statusSub"></div>
+    <div id="current">No file in progress</div>
+    <div class="bar"><i id="barFill"></i></div>
+  </div>
+
+  <div id="notice" role="status"></div>
+
+  <div class="counters">
+    <div class="card counter"><b id="cDone" style="color:var(--green)">0</b><span>Uploaded</span></div>
+    <div class="card counter"><b id="cWork" style="color:var(--orange)">0</b><span>In progress</span></div>
+    <div class="card counter"><b id="cFail" style="color:var(--red)">0</b><span>Failed</span></div>
+  </div>
+
+  <div id="drop">
+    <span id="dropText">Drop photos here</span>
+    <button class="btn" id="addBtn">Add photos</button>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  </div>
+
+  <div class="card list">
+    <table>
+      <thead><tr><th>File</th><th>Status</th><th>Progress</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty">No photos yet</div>
+  </div>
+
+  <div class="card settings">
+    <span class="muted">Folder</span>
+    <input type="text" id="folderName" readonly placeholder="No folder selected">
+    <button class="btn" id="folderBtn">Choose folder</button>
+
+    <span class="muted">Album</span>
+    <input list="albumList" id="album" placeholder="Album name" autocomplete="off">
+    <button class="btn" id="openAlbum" disabled>Open album</button>
+    <datalist id="albumList"></datalist>
+
+    <div class="span small" id="albumInfo"></div>
+    <div class="span small muted">Lists albums created by this app. Albums made by hand in Google Photos can’t be used (Google API limit).</div>
+    <label class="span check"><input type="checkbox" id="moveToggle" checked> Move uploaded files to an “_uploaded” subfolder</label>
+    <div class="span small muted" id="support"></div>
+  </div>
+
+  <div class="buttons">
+    <button class="btn green main" id="mainBtn" disabled>Start watching</button>
+    <button class="btn" id="retryBtn">Retry failed</button>
+    <button class="btn" id="clearBtn">Clear</button>
+  </div>
+
+  <div class="card" id="setup">
+    <div class="label">Setup</div>
+    <div class="small muted">Paste the OAuth <b>Web application</b> client ID from Google Cloud. It is saved in this browser only.</div>
+    <input type="text" id="clientId" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off">
+    <button class="btn primary" id="saveClient">Save</button>
+  </div>
+
+  <div id="foot" class="small muted">
+    PhotoUploader web v1.0 · Keep this tab open and visible while uploading ·
+    <a id="setupLink">Setup</a>
+  </div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+'use strict';
+
+/* ------------------------------ configuration ------------------------------ */
+const CLIENT_ID_DEFAULT = '';   // optional: paste your Web client ID here instead of using the Setup box
+const SCOPES = [
+  'openid',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/photoslibrary.appendonly',
+  'https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata',
+].join(' ');
+const APPEND_SCOPE = 'https://www.googleapis.com/auth/photoslibrary.appendonly';
+const API = 'https://photoslibrary.googleapis.com/v1';
+const IMG_RE = /\.(jpe?g|png|gif|webp|heic|bmp)$/i;
+const POLL_MS = 3000;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 4000;
+
+/* --------------------------------- helpers --------------------------------- */
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d = '') { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+
+function httpError(status, text) {
+  let msg = `HTTP ${status}`;
+  try { const j = JSON.parse(text); if (j.error && j.error.message) msg += ` · ${j.error.message}`; } catch { /* not JSON */ }
+  const e = new Error(msg); e.status = status; return e;
+}
+
+/* ---------------------------------- state ---------------------------------- */
+const S = {
+  token: null, tokenExp: 0, email: '', signingIn: false,
+  albums: new Map(),            // title -> {id, url, count}
+  watching: false, dirHandle: null, timer: null, scanning: false,
+  seen: new Set(), stable: new Map(), uploaded: new Set(),
+  items: new Map(), order: [], nextId: 1,
+  doneCount: 0, processing: false, wake: null, lastAlbumRefresh: 0,
+  canWatch: typeof window.showDirectoryPicker === 'function',
+};
+const clientId = () => LS.get('pu_client_id') || CLIENT_ID_DEFAULT;
+const tokenValid = (margin = 0) => !!S.token && Date.now() < S.tokenExp - margin;
+const albumTitle = () => $('album').value.trim();
+
+/* ------------------------------- status banner ------------------------------ */
+const STATES = {
+  setup:     ['var(--orange)', 'Setup needed', 'Add your Google client ID in the Setup box below'],
+  needlogin: ['var(--orange)', 'Sign in required', 'Sign in with Google to get started'],
+  expired:   ['var(--orange)', 'Session expired', 'Press “Refresh sign-in” to continue uploading'],
+  logging:   ['var(--blue)', 'Signing in…', 'Choose an account in the Google window'],
+  stopped:   ['var(--muted)', 'Not watching', 'Choose a folder and press Start, or drop photos below'],
+  idle:      ['var(--blue)', 'Ready', 'Waiting for new photos'],
+  working:   ['var(--orange)', 'Uploading…', 'Keep this tab open until it finishes'],
+  done:      ['var(--green)', 'All uploaded', 'Waiting for new photos'],
+  error:     ['var(--red)', 'Some uploads failed', 'See the red rows, or press Retry failed'],
+};
+let currentState = '';
+function setBanner(key, sub) {
+  const [color, title, def] = STATES[key];
+  currentState = key;
+  $('dot').style.color = color;
+  $('statusTitle').textContent = title;
+  $('statusSub').textContent = sub || def;
+  $('barFill').style.background = ['working', 'done', 'error'].includes(key) ? color : (key === 'idle' || key === 'logging' ? 'var(--blue)' : 'var(--muted)');
+  $('percent').style.color = ['working', 'done', 'error'].includes(key) ? color : 'var(--muted)';
+  if (key === 'error') $('percent').textContent = `${counts().failed} failed`;
+}
+function counts() {
+  let work = 0, failed = 0;
+  for (const it of S.items.values()) {
+    if (it.status === 'uploading' || it.status === 'queued') work++;
+    else if (it.status === 'failed') failed++;
+  }
+  return { work, failed, done: S.doneCount };
+}
+function refreshBanner() {
+  const c = counts();
+  if (!clientId()) setBanner('setup');
+  else if (S.signingIn) setBanner('logging');
+  else if (!S.token) setBanner('needlogin');
+  else if (!tokenValid()) setBanner('expired');
+  else if (c.work > 0) setBanner('working');
+  else if (c.failed > 0) { const e = lastError; setBanner('error', e ? `Last error: ${e.slice(0, 60)}` : ''); }
+  else if (c.done > 0) setBanner('done', S.watching ? '' : 'Drop more photos or start watching a folder');
+  else if (S.watching) setBanner('idle');
+  else setBanner('stopped');
+  refreshAccountUI();
+  refreshCounters();
+  refreshControls();
+}
+let lastError = '';
+
+function refreshCounters() {
+  const c = counts();
+  $('cDone').textContent = c.done; $('cWork').textContent = c.work; $('cFail').textContent = c.failed;
+}
+
+function notify(msg, kind = 'error', ms = 9000) {
+  const n = $('notice');
+  n.textContent = msg; n.className = kind;
+  clearTimeout(notify.t);
+  if (ms) notify.t = setTimeout(() => { n.className = ''; n.textContent = ''; }, ms);
+}
+
+/* -------------------------------- account UI -------------------------------- */
+function refreshAccountUI() {
+  const signBtn = $('signBtn'), who = $('who'), refreshBtn = $('refreshBtn');
+  if (!clientId()) {
+    who.textContent = 'Setup needed'; who.style.color = 'var(--orange)';
+    signBtn.textContent = 'Sign in'; signBtn.disabled = true; refreshBtn.hidden = true; return;
+  }
+  signBtn.disabled = S.signingIn;
+  if (S.signingIn) { who.textContent = 'Signing in…'; who.style.color = 'var(--orange)'; return; }
+  if (!S.token) {
+    who.textContent = 'Not signed in'; who.style.color = 'var(--orange)';
+    signBtn.textContent = 'Sign in'; signBtn.className = 'btn primary'; refreshBtn.hidden = true; return;
+  }
+  who.textContent = S.email || 'Signed in'; who.style.color = tokenValid() ? 'var(--text)' : 'var(--orange)';
+  signBtn.textContent = 'Switch account'; signBtn.className = 'btn';
+  refreshBtn.hidden = !(S.tokenExp - Date.now() < 10 * 60 * 1000);   // last 10 minutes or expired
+}
+
+/* --------------------------------- sign-in --------------------------------- */
+function requestToken(prompt) {
+  return new Promise((resolve, reject) => {
+    if (!(window.google && google.accounts && google.accounts.oauth2)) {
+      return reject(new Error('Google sign-in is still loading. Try again in a moment.'));
+    }
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId(),
+      scope: SCOPES,
+      callback: resp => {
+        if (resp.error) return reject(new Error(resp.error_description || resp.error));
+        try {
+          if (!google.accounts.oauth2.hasGrantedAllScopes(resp, APPEND_SCOPE)) {
+            return reject(new Error('Please allow access to Google Photos when asked.'));
+          }
+        } catch { /* older library: skip the check */ }
+        S.token = resp.access_token;
+        S.tokenExp = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+        resolve();
+      },
+      error_callback: err => reject(new Error(
+        err && err.type === 'popup_closed' ? 'The sign-in window was closed.' :
+        err && err.type === 'popup_failed_to_open' ? 'The browser blocked the sign-in window. Allow pop-ups, then press Sign in.' :
+        (err && (err.message || err.type)) || 'Sign-in failed')),
+    });
+    const opts = { prompt };
+    if (S.email && prompt !== 'select_account') opts.hint = S.email;
+    client.requestAccessToken(opts);
+  });
+}
+
+async function loadProfile() {
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + S.token } });
+    if (r.ok) { S.email = (await r.json()).email || S.email; LS.set('pu_email', S.email); }
+  } catch { /* email is only cosmetic */ }
+}
+
+async function signIn(force) {
+  if (S.signingIn) return;
+  S.signingIn = true; refreshBanner();
+  try {
+    await requestToken(force ? 'select_account' : '');
+    await loadProfile();
+    await refreshAlbums(true);
+    notify('', 'info', 1);
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    S.signingIn = false; refreshBanner(); pump();
+  }
+}
+
+async function ensureToken() {
+  if (tokenValid(60 * 1000)) return;
+  await withTimeout(requestToken(''), 25000, 'Sign-in expired');
+  await loadProfile();
+}
+
+/* ---------------------------------- albums ---------------------------------- */
+async function listAlbums() {
+  const out = []; let pageToken = '';
+  do {
+    const url = `${API}/albums?pageSize=50${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`;
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + S.token } });
+    if (!r.ok) throw httpError(r.status, await r.text());
+    const j = await r.json();
+    out.push(...(j.albums || [])); pageToken = j.nextPageToken || '';
+  } while (pageToken);
+  return out;
+}
+
+async function refreshAlbums(force = false) {
+  if (!tokenValid()) return;
+  if (!force && Date.now() - S.lastAlbumRefresh < 5000) return;
+  S.lastAlbumRefresh = Date.now();
+  try {
+    const found = new Map();
+    for (const a of await listAlbums()) {
+      if (a.title) found.set(a.title, { id: a.id, url: a.productUrl || '', count: a.mediaItemsCount || '0' });
+    }
+    S.albums = found;
+    const dl = $('albumList'); dl.textContent = '';
+    for (const t of [...found.keys()].sort()) { const o = document.createElement('option'); o.value = t; dl.appendChild(o); }
+  } catch (e) { if (e.status === 401) S.tokenExp = 0; }
+  refreshAlbumInfo();
+}
+
+function refreshAlbumInfo() {
+  const title = albumTitle(), info = S.albums.get(title), el = $('albumInfo');
+  let text, color = 'var(--muted)';
+  if (!tokenValid() && !S.token) text = 'Sign in to see your albums';
+  else if (!title) text = 'No album · photos go to your library only';
+  else if (info) {
+    const n = String(info.count); text = `Existing album · ${n} ${n === '1' ? 'photo' : 'photos'}`; color = 'var(--green)';
+  } else { text = 'New album · will be created when you start'; color = 'var(--blue)'; }
+  el.textContent = text; el.style.color = color;
+  $('openAlbum').disabled = !(info && info.url);
+}
+
+async function getAlbumId(title) {
+  if (!title) return null;
+  if (!S.albums.has(title)) await refreshAlbums(true);     // another computer may have created it
+  if (S.albums.has(title)) return S.albums.get(title).id;
+  const r = await fetch(`${API}/albums`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ album: { title } }),
+  });
+  if (!r.ok) throw httpError(r.status, await r.text());
+  const a = await r.json();
+  S.albums.set(title, { id: a.id, url: a.productUrl || '', count: '0' });
+  refreshAlbumInfo();
+  return a.id;
+}
+
+/* --------------------------------- uploading -------------------------------- */
+function mimeOf(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', bmp: 'image/bmp' }[ext] || 'image/jpeg';
+}
+
+function uploadBytes(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `${API}/uploads`);
+    x.setRequestHeader('Authorization', 'Bearer ' + S.token);
+    x.setRequestHeader('Content-type', 'application/octet-stream');
+    x.setRequestHeader('X-Goog-Upload-Content-Type', file.type || mimeOf(file.name));
+    x.setRequestHeader('X-Goog-Upload-Protocol', 'raw');
+    x.upload.onprogress = e => { if (e.lengthComputable && e.total) onProgress(Math.min(99, Math.floor(e.loaded * 95 / e.total))); };
+    x.onload = () => (x.status === 200 ? resolve(x.responseText) : reject(httpError(x.status, x.responseText)));
+    x.onerror = () => reject(new Error('Network error'));
+    x.send(file);
+  });
+}
+
+async function createMediaItem(uploadToken, name, albumId) {
+  const body = { newMediaItems: [{ simpleMediaItem: { fileName: name, uploadToken } }] };
+  if (albumId) body.albumId = albumId;
+  const r = await fetch(`${API}/mediaItems:batchCreate`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw httpError(r.status, await r.text());
+  const st = ((await r.json()).newMediaItemResults || [])[0];
+  const msg = st && st.status && st.status.message;
+  if (msg && !['Success', 'OK'].includes(msg)) throw new Error(msg);
+}
+
+/* ------------------------------ queue + list UI ----------------------------- */
+function enqueue(partial) {
+  const it = { id: S.nextId++, status: 'queued', pct: 0, attempts: 0, nextTry: 0, ...partial };
+  S.items.set(it.id, it); S.order.push(it.id);
+  renderRow(it); refreshBanner(); pump();
+}
+
+function renderRow(it) {
+  let tr = document.getElementById('r' + it.id);
+  if (!tr) {
+    tr = document.createElement('tr'); tr.id = 'r' + it.id;
+    for (let i = 0; i < 3; i++) tr.appendChild(document.createElement('td'));
+    $('rows').prepend(tr);
+  }
+  const label = { queued: it.attempts ? `Retrying (${it.attempts}/${MAX_ATTEMPTS})` : 'Waiting', uploading: 'Uploading', done: 'Done', failed: 'Failed' }[it.status];
+  const cls = { queued: 'queued', uploading: 'working', done: 'done', failed: 'error' }[it.status];
+  tr.className = cls;
+  tr.children[0].textContent = it.name; tr.children[0].title = it.name;
+  tr.children[1].textContent = label;
+  tr.children[2].textContent = it.status === 'failed' ? '—' : (it.status === 'queued' ? '' : `${it.pct}%`);
+  $('empty').style.display = S.items.size ? 'none' : '';
+}
+
+function showCurrent(it, pct) {
+  $('current').textContent = it.name; $('current').style.color = 'var(--text)';
+  $('percent').textContent = `${pct}%`; $('barFill').style.width = pct + '%';
+}
+
+function nextPending() {
+  const now = Date.now();
+  for (const id of S.order) { const it = S.items.get(id); if (it && it.status === 'queued' && it.nextTry <= now) return it; }
+  return null;
+}
+
+async function pump() {
+  if (S.processing) return;
+  S.processing = true;
+  try {
+    for (;;) {
+      const it = nextPending();
+      if (!it) break;
+      if (!S.token) break;
+      try { await ensureToken(); } catch { S.tokenExp = 0; break; }
+      await uploadItem(it);
+    }
+  } finally {
+    S.processing = false;
+    refreshBanner();
+    if ([...S.items.values()].some(i => i.status === 'queued') && tokenValid()) setTimeout(pump, 1000);   // waiting for a retry
+  }
+}
+
+async function uploadItem(it) {
+  it.status = 'uploading'; it.pct = 0; renderRow(it); showCurrent(it, 0); refreshBanner();
+  try {
+    const file = it.file || await it.handle.getFile();
+    const albumId = await getAlbumId(it.album !== undefined ? it.album : albumTitle());
+    const upToken = await uploadBytes(file, pct => { it.pct = pct; renderRow(it); showCurrent(it, pct); });
+    await createMediaItem(upToken, it.name, albumId);
+    it.status = 'done'; it.pct = 100; it.file = null; S.doneCount++;
+    renderRow(it); showCurrent(it, 100);
+    if (it.source === 'folder') await finishFolderItem(it);
+    if (nextPending() === null) setTimeout(() => refreshAlbums(true), 2500);
+    else refreshAlbums();
+  } catch (e) {
+    if (e.status === 401) { S.tokenExp = 0; it.status = 'queued'; renderRow(it); }
+    else {
+      it.attempts++; lastError = e.message || String(e);
+      if (it.attempts >= MAX_ATTEMPTS) { it.status = 'failed'; $('percent').textContent = 'Failed'; }
+      else { it.status = 'queued'; it.nextTry = Date.now() + RETRY_DELAY_MS; }
+      renderRow(it);
+    }
+  }
+}
+
+function retryFailed() {
+  for (const it of S.items.values()) if (it.status === 'failed') { it.status = 'queued'; it.attempts = 0; it.nextTry = 0; renderRow(it); }
+  refreshBanner(); pump();
+}
+
+function clearList() {
+  for (const [id, it] of [...S.items]) {
+    if (it.status === 'done' || it.status === 'failed') { S.items.delete(id); const tr = document.getElementById('r' + id); if (tr) tr.remove(); }
+  }
+  S.order = S.order.filter(id => S.items.has(id));
+  S.doneCount = 0; lastError = '';
+  $('empty').style.display = S.items.size ? 'none' : '';
+  refreshBanner();
+}
+
+/* ----------------------------- folder watching ----------------------------- */
+function loadUploadedSet() {
+  try { S.uploaded = new Set(JSON.parse(LS.get('pu_uploaded', '[]'))); } catch { S.uploaded = new Set(); }
+}
+function rememberUploaded(sig) {
+  S.uploaded.add(sig);
+  const arr = [...S.uploaded].slice(-5000);
+  LS.set('pu_uploaded', JSON.stringify(arr));
+}
+
+async function nameExists(dir, name) {
+  try { await dir.getFileHandle(name); return true; } catch { return false; }
+}
+
+async function finishFolderItem(it) {
+  rememberUploaded(it.sig);
+  if (!$('moveToggle').checked || !S.dirHandle) return;
+  try {
+    const doneDir = await S.dirHandle.getDirectoryHandle('_uploaded', { create: true });
+    const dot = it.name.lastIndexOf('.');
+    const stem = dot > 0 ? it.name.slice(0, dot) : it.name, ext = dot > 0 ? it.name.slice(dot) : '';
+    let target = it.name, n = 1;
+    while (await nameExists(doneDir, target)) target = `${stem}_${n++}${ext}`;
+    const out = await (await doneDir.getFileHandle(target, { create: true })).createWritable();
+    await out.write(await it.handle.getFile());
+    await out.close();
+    await S.dirHandle.removeEntry(it.name);
+    S.seen.delete(it.name);     // a new photo with the same name can be uploaded again
+  } catch (e) {
+    notify(`Uploaded, but could not move ${it.name}: ${e.message}`, 'info', 6000);
+  }
+}
+
+async function scanFolder() {
+  if (!S.watching || S.scanning || !S.dirHandle) return;
+  S.scanning = true;
+  try {
+    const current = new Set();
+    for await (const [name, handle] of S.dirHandle.entries()) {
+      if (handle.kind !== 'file' || !IMG_RE.test(name)) continue;
+      current.add(name);
+      if (S.seen.has(name)) continue;
+      const f = await handle.getFile();
+      const sig = `${S.dirHandle.name}/${name}|${f.size}|${f.lastModified}`;
+      if (S.uploaded.has(sig)) { S.seen.add(name); continue; }
+      if (f.size > 0 && S.stable.get(name) === sig) {          // same size on two checks: copy finished
+        S.stable.delete(name); S.seen.add(name);
+        enqueue({ name, handle, sig, source: 'folder', album: albumTitle() });
+      } else S.stable.set(name, sig);
+    }
+    for (const n of [...S.seen]) if (!current.has(n)) S.seen.delete(n);
+    for (const n of [...S.stable.keys()]) if (!current.has(n)) S.stable.delete(n);
+  } catch (e) {
+    notify('Cannot read the folder: ' + e.message); stopWatching();
+  } finally { S.scanning = false; }
+}
+
+/* IndexedDB: remember the last folder so you do not have to pick it every time */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('photo-uploader', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function idbSet(k, v) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+
+async function chooseFolder() {
+  try {
+    const h = await window.showDirectoryPicker({ id: 'photo-uploader', mode: 'readwrite' });
+    S.dirHandle = h; $('folderName').value = h.name;
+    try { await idbSet('dir', h); } catch { /* cannot remember folder */ }
+    refreshControls();
+  } catch (e) { if (e.name !== 'AbortError') notify('Could not open the folder: ' + e.message); }
+}
+
+async function startWatching() {
+  if (!tokenValid()) { notify('Sign in first.'); return; }
+  if (!S.dirHandle) { await chooseFolder(); if (!S.dirHandle) return; }
+  try {
+    if (S.dirHandle.queryPermission) {
+      let p = await S.dirHandle.queryPermission({ mode: 'readwrite' });
+      if (p !== 'granted') p = await S.dirHandle.requestPermission({ mode: 'readwrite' });
+      if (p !== 'granted') { notify('Folder access was not allowed.'); return; }
+    }
+  } catch (e) { notify('Folder access error: ' + e.message); return; }
+  loadUploadedSet(); S.seen.clear(); S.stable.clear();
+  LS.set('pu_album', albumTitle()); LS.set('pu_move', $('moveToggle').checked ? '1' : '0');
+  S.watching = true; lockScreen();
+  S.timer = setInterval(scanFolder, POLL_MS); scanFolder();
+  getAlbumId(albumTitle()).then(() => refreshAlbums(true)).catch(e => notify('Album error: ' + e.message));
+  refreshBanner();
+}
+
+function stopWatching() {
+  S.watching = false; clearInterval(S.timer); S.timer = null;
+  if (S.wake) { try { S.wake.release(); } catch { /* ignore */ } S.wake = null; }
+  refreshBanner();
+}
+
+async function lockScreen() {
+  try {
+    if ('wakeLock' in navigator && !S.wake) {
+      S.wake = await navigator.wakeLock.request('screen');
+      S.wake.addEventListener('release', () => { S.wake = null; });
+    }
+  } catch { /* not supported or denied */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.watching) lockScreen(); });
+
+/* ---------------------------- drag and drop / picker ---------------------------- */
+function addFiles(files) {
+  const imgs = files.filter(f => IMG_RE.test(f.name));
+  if (!imgs.length) { notify('No supported photos found. Use JPG, PNG, HEIC, GIF, WEBP or BMP.'); return; }
+  if (!S.token) { notify('Sign in first, then add photos.'); return; }
+  LS.set('pu_album', albumTitle());
+  for (const file of imgs) enqueue({ name: file.name, file, source: 'drop', album: albumTitle() });
+}
+
+/* ------------------------------------ controls ------------------------------------ */
+function refreshControls() {
+  const signed = tokenValid() || !!S.token;
+  $('mainBtn').disabled = !S.canWatch || !signed || S.signingIn;
+  $('mainBtn').textContent = S.watching ? 'Stop watching' : 'Start watching';
+  $('mainBtn').className = 'btn main ' + (S.watching ? 'red' : 'green');
+  $('folderBtn').disabled = !S.canWatch || S.watching;
+  $('album').disabled = S.watching;
+  $('moveToggle').disabled = S.watching;
+  $('retryBtn').disabled = counts().failed === 0;
+  $('addBtn').disabled = !S.token;
+  $('dropText').textContent = S.token ? 'Drop photos here' : 'Sign in to add photos';
+  refreshAlbumInfo();
+}
+
+$('signBtn').onclick = () => signIn(!!S.token);
+$('refreshBtn').onclick = () => signIn(false);
+$('mainBtn').onclick = () => (S.watching ? stopWatching() : startWatching());
+$('folderBtn').onclick = chooseFolder;
+$('retryBtn').onclick = retryFailed;
+$('clearBtn').onclick = clearList;
+$('openAlbum').onclick = () => { const i = S.albums.get(albumTitle()); if (i && i.url) window.open(i.url, '_blank', 'noopener'); };
+$('album').addEventListener('input', refreshAlbumInfo);
+$('addBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+
+const dz = $('drop');
+['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+dz.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
+window.addEventListener('dragover', e => e.preventDefault());   // do not open dropped files in the tab
+window.addEventListener('drop', e => e.preventDefault());
+
+$('setupLink').onclick = () => { $('setup').classList.toggle('show'); $('clientId').value = clientId(); };
+$('saveClient').onclick = () => {
+  const v = $('clientId').value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(v)) { notify('That does not look like a client ID (it ends with .apps.googleusercontent.com).'); return; }
+  LS.set('pu_client_id', v); $('setup').classList.remove('show'); notify('Saved. You can sign in now.', 'info', 4000); refreshBanner();
+};
+
+window.addEventListener('beforeunload', e => {
+  if (S.watching || counts().work > 0) { e.preventDefault(); e.returnValue = ''; }
+});
+
+setInterval(refreshBanner, 15000);   // keeps the “session ends soon” button up to date
+
+/* ------------------------------------- start ------------------------------------- */
+(async function init() {
+  $('album').value = LS.get('pu_album', 'Event Photos');
+  $('moveToggle').checked = LS.get('pu_move', '1') === '1';
+  S.email = LS.get('pu_email', '');
+  if (!S.canWatch) {
+    $('support').textContent = 'Folder watching needs Chrome or Edge on a computer. You can still drop photos or use Add photos.';
+    $('folderName').placeholder = 'Not supported in this browser';
+  }
+  if (!clientId()) $('setup').classList.add('show');
+  try {
+    const h = await idbGet('dir');
+    if (h) { S.dirHandle = h; $('folderName').value = h.name; }
+  } catch { /* no saved folder */ }
+  refreshBanner();
+})();
+</script>
+</body>
+</html>
